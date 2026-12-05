@@ -59,13 +59,12 @@
       height: 100% !important;
       overflow: auto !important;
       -webkit-overflow-scrolling: touch;
-      position: relative !important;
-      background: #ffffff;
     }
     .picker-dialog-content iframe {
+      width: 100%;
+      height: 100%;
       display: block;
       border: none !important;
-      transform-origin: 0 0;
     }
     /* Floating Zoom Controls (selalu di atas Google Picker, tidak menutupi tombol Select/Cancel) */
     #zoomControls {
@@ -128,42 +127,46 @@
 
   <script>
     const MIN_ZOOM = 0.7;
-    const MAX_ZOOM = 2.4;
+    const MAX_ZOOM = 2.2;
     const ZOOM_STEP = 0.15;
-    let currentZoom = (window.innerWidth || 360) < 600 ? 1.25 : 1.0;
+    let currentZoom = 1.0;
 
-    function applyPickerZoom() {
-      const content = document.querySelector('.picker-dialog-content');
-      const iframe = document.querySelector('.picker-dialog-content iframe');
+    function updateZoomButtons() {
       const controls = document.getElementById('zoomControls');
       const resetBtn = document.getElementById('zoomResetBtn');
       const outBtn = document.getElementById('zoomOutBtn');
       const inBtn = document.getElementById('zoomInBtn');
+      const iframe = document.querySelector('.picker-dialog-content iframe');
 
-      if (!content || !iframe) return;
-
+      if (!iframe) return;
       controls.style.display = 'flex';
       resetBtn.textContent = Math.round(currentZoom * 100) + '%';
       outBtn.disabled = currentZoom <= MIN_ZOOM + 0.01;
       inBtn.disabled = currentZoom >= MAX_ZOOM - 0.01;
+    }
 
-      const vw = content.clientWidth || window.innerWidth || 360;
-      const vh = content.clientHeight || window.innerHeight || 640;
+    function applyPickerZoom() {
+      const iframe = document.querySelector('.picker-dialog-content iframe');
+      if (!iframe) return;
+      updateZoomButtons();
 
+      if (Math.abs(currentZoom - 1.0) < 0.01) {
+        iframe.style.zoom = '';
+        iframe.style.width = '100%';
+        iframe.style.height = '100%';
+        return;
+      }
+
+      // Gunakan CSS zoom bawaan Chromium agar teks & tombol Picker ikut membesar
+      // tanpa memicu blank layer pada cross-origin iframe di Android Chrome.
+      iframe.style.zoom = String(currentZoom);
       if (currentZoom < 1.0) {
-        // Zoom out: perluas ukuran layout iframe agar seluruh lebar desktop Picker muat di layar.
-        iframe.style.width = Math.round(vw / currentZoom) + 'px';
-        iframe.style.height = Math.round(vh / currentZoom) + 'px';
-        iframe.style.transform = 'scale(' + currentZoom + ')';
-        iframe.style.marginRight = '0px';
-        iframe.style.marginBottom = '0px';
+        const pct = Math.round(100 / currentZoom) + '%';
+        iframe.style.width = pct;
+        iframe.style.height = pct;
       } else {
-        // Zoom in: perbesar tampilan & perluas area scroll container.
-        iframe.style.width = vw + 'px';
-        iframe.style.height = vh + 'px';
-        iframe.style.transform = 'scale(' + currentZoom + ')';
-        iframe.style.marginRight = Math.round(vw * (currentZoom - 1)) + 'px';
-        iframe.style.marginBottom = Math.round(vh * (currentZoom - 1)) + 'px';
+        iframe.style.width = '100%';
+        iframe.style.height = '100%';
       }
     }
 
@@ -180,14 +183,6 @@
         currentZoom = 1.0;
         applyPickerZoom();
       });
-
-      const observer = new MutationObserver(function () {
-        if (document.querySelector('.picker-dialog-content iframe')) {
-          applyPickerZoom();
-        }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-      window.addEventListener('resize', applyPickerZoom);
     }
     function readHashParams() {
       const hash = (window.location.hash || '').replace(/^#/, '');
@@ -274,8 +269,8 @@
 
             picker.setVisible(true);
             statusEl.textContent = '';
-            setTimeout(applyPickerZoom, 150);
-            setTimeout(applyPickerZoom, 600);
+            setTimeout(updateZoomButtons, 300);
+            setTimeout(updateZoomButtons, 1000);
           } catch (err) {
             statusEl.textContent = String(err);
           }
