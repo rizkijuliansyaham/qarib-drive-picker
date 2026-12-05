@@ -54,10 +54,64 @@
       border-radius: 0 !important;
       box-shadow: none !important;
     }
-    .picker-dialog-content,
-    .picker-dialog-content iframe {
+    .picker-dialog-content {
       width: 100% !important;
       height: 100% !important;
+      overflow: auto !important;
+      -webkit-overflow-scrolling: touch;
+      position: relative !important;
+      background: #ffffff;
+    }
+    .picker-dialog-content iframe {
+      display: block;
+      border: none !important;
+      transform-origin: 0 0;
+    }
+    /* Floating Zoom Controls (selalu di atas Google Picker, tidak menutupi tombol Select/Cancel) */
+    #zoomControls {
+      display: none;
+      position: fixed;
+      right: 14px;
+      bottom: 72px;
+      z-index: 2147483647;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(15, 41, 46, 0.92);
+      border: 1px solid rgba(45, 212, 191, 0.45);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    #zoomControls button {
+      border: none;
+      background: transparent;
+      color: #E2E8F0;
+      font-size: 18px;
+      font-weight: 700;
+      min-width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 8px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #zoomControls button:active {
+      background: rgba(45, 212, 191, 0.25);
+    }
+    #zoomControls button:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+    #zoomResetBtn {
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      min-width: 48px !important;
+      color: #2DD4BF !important;
     }
   </style>
   <script src="https://apis.google.com/js/api.js"></script>
@@ -66,7 +120,75 @@
   <div id="status">Opening Google Drive Picker...</div>
   <a id="returnBtn" href="qarib://picker?action=cancel">Return to Qarib</a>
 
+  <div id="zoomControls" aria-label="Zoom controls">
+    <button id="zoomOutBtn" type="button" title="Zoom out">−</button>
+    <button id="zoomResetBtn" type="button" title="Reset zoom">100%</button>
+    <button id="zoomInBtn" type="button" title="Zoom in">+</button>
+  </div>
+
   <script>
+    const MIN_ZOOM = 0.7;
+    const MAX_ZOOM = 2.4;
+    const ZOOM_STEP = 0.15;
+    let currentZoom = (window.innerWidth || 360) < 600 ? 1.25 : 1.0;
+
+    function applyPickerZoom() {
+      const content = document.querySelector('.picker-dialog-content');
+      const iframe = document.querySelector('.picker-dialog-content iframe');
+      const controls = document.getElementById('zoomControls');
+      const resetBtn = document.getElementById('zoomResetBtn');
+      const outBtn = document.getElementById('zoomOutBtn');
+      const inBtn = document.getElementById('zoomInBtn');
+
+      if (!content || !iframe) return;
+
+      controls.style.display = 'flex';
+      resetBtn.textContent = Math.round(currentZoom * 100) + '%';
+      outBtn.disabled = currentZoom <= MIN_ZOOM + 0.01;
+      inBtn.disabled = currentZoom >= MAX_ZOOM - 0.01;
+
+      const vw = content.clientWidth || window.innerWidth || 360;
+      const vh = content.clientHeight || window.innerHeight || 640;
+
+      if (currentZoom < 1.0) {
+        // Zoom out: perluas ukuran layout iframe agar seluruh lebar desktop Picker muat di layar.
+        iframe.style.width = Math.round(vw / currentZoom) + 'px';
+        iframe.style.height = Math.round(vh / currentZoom) + 'px';
+        iframe.style.transform = 'scale(' + currentZoom + ')';
+        iframe.style.marginRight = '0px';
+        iframe.style.marginBottom = '0px';
+      } else {
+        // Zoom in: perbesar tampilan & perluas area scroll container.
+        iframe.style.width = vw + 'px';
+        iframe.style.height = vh + 'px';
+        iframe.style.transform = 'scale(' + currentZoom + ')';
+        iframe.style.marginRight = Math.round(vw * (currentZoom - 1)) + 'px';
+        iframe.style.marginBottom = Math.round(vh * (currentZoom - 1)) + 'px';
+      }
+    }
+
+    function setupZoomButtons() {
+      document.getElementById('zoomOutBtn').addEventListener('click', function () {
+        currentZoom = Math.max(MIN_ZOOM, Math.round((currentZoom - ZOOM_STEP) * 100) / 100);
+        applyPickerZoom();
+      });
+      document.getElementById('zoomInBtn').addEventListener('click', function () {
+        currentZoom = Math.min(MAX_ZOOM, Math.round((currentZoom + ZOOM_STEP) * 100) / 100);
+        applyPickerZoom();
+      });
+      document.getElementById('zoomResetBtn').addEventListener('click', function () {
+        currentZoom = 1.0;
+        applyPickerZoom();
+      });
+
+      const observer = new MutationObserver(function () {
+        if (document.querySelector('.picker-dialog-content iframe')) {
+          applyPickerZoom();
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      window.addEventListener('resize', applyPickerZoom);
+    }
     function readHashParams() {
       const hash = (window.location.hash || '').replace(/^#/, '');
       const params = new URLSearchParams(hash);
@@ -152,6 +274,8 @@
 
             picker.setVisible(true);
             statusEl.textContent = '';
+            setTimeout(applyPickerZoom, 150);
+            setTimeout(applyPickerZoom, 600);
           } catch (err) {
             statusEl.textContent = String(err);
           }
@@ -160,6 +284,7 @@
     }
 
     window.addEventListener('load', function () {
+      setupZoomButtons();
       const config = readHashParams();
       if (window.location.hash && window.history && window.history.replaceState) {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
