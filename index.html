@@ -14,33 +14,74 @@
       color: #E2E8F0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 16px;
+      text-align: center;
+      padding: 24px;
+      box-sizing: border-box;
     }
     #status {
       font-size: 14px;
-      opacity: 0.85;
-      text-align: center;
-      padding: 24px;
+      opacity: 0.9;
+      max-width: 320px;
+      line-height: 1.5;
+    }
+    #returnBtn {
+      display: none;
+      background: #2DD4BF;
+      color: #0F292E;
+      border: none;
+      border-radius: 12px;
+      padding: 12px 20px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
     }
   </style>
   <script src="https://apis.google.com/js/api.js"></script>
 </head>
 <body>
   <div id="status">Opening Google Drive Picker...</div>
+  <a id="returnBtn" href="qarib://picker?action=cancel">Return to Qarib</a>
 
   <script>
-    function postToFlutter(payload) {
-      if (window.QaribPickerChannel && window.QaribPickerChannel.postMessage) {
-        window.QaribPickerChannel.postMessage(JSON.stringify(payload));
-      }
+    function readHashParams() {
+      const hash = (window.location.hash || '').replace(/^#/, '');
+      const params = new URLSearchParams(hash);
+      return {
+        token: params.get('token') || '',
+        apiKey: params.get('apiKey') || '',
+        appId: params.get('appId') || '',
+        mode: params.get('mode') || 'all',
+        target: params.get('target') || 'gallery',
+      };
     }
 
-    window.openQaribPicker = function (config) {
+    function returnToApp(action, target, ids) {
+      const url = new URL('qarib://picker');
+      url.searchParams.set('action', action);
+      if (target) url.searchParams.set('target', target);
+      if (ids && ids.length > 0) url.searchParams.set('ids', ids.join(','));
+      const deepLink = url.toString();
+
+      const btn = document.getElementById('returnBtn');
+      btn.href = deepLink;
+      btn.style.display = 'inline-block';
+
+      window.location.href = deepLink;
+    }
+
+    function launchPicker(config) {
       const statusEl = document.getElementById('status');
+      if (!config.token || !config.apiKey || !config.appId) {
+        statusEl.textContent = 'Open this page from the Qarib app to import files from Google Drive.';
+        return;
+      }
+
       if (!window.gapi) {
         statusEl.textContent = 'Failed to load Google Picker API.';
-        postToFlutter({ action: 'error', message: 'Google Picker API failed to load.' });
         return;
       }
 
@@ -59,7 +100,7 @@
             foldersView.setIncludeFolders(true);
             foldersView.setSelectFolderEnabled(true);
 
-            const builder = new google.picker.PickerBuilder()
+            const picker = new google.picker.PickerBuilder()
               .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
               .setOAuthToken(config.token)
               .setDeveloperKey(config.apiKey)
@@ -69,29 +110,34 @@
               .setOrigin(window.location.origin)
               .setCallback(function (data) {
                 if (data.action === google.picker.Action.PICKED) {
-                  const docs = (data.docs || []).map(function (doc) {
-                    return {
-                      id: doc.id || '',
-                      name: doc.name || 'Untitled',
-                      mimeType: doc.mimeType || 'application/octet-stream',
-                    };
-                  });
-                  postToFlutter({ action: 'picked', docs: docs });
+                  const ids = (data.docs || [])
+                    .map(function (doc) { return doc.id || ''; })
+                    .filter(Boolean);
+                  statusEl.textContent = 'Importing ' + ids.length + ' item(s) to Qarib...';
+                  returnToApp('picked', config.target, ids);
                 } else if (data.action === google.picker.Action.CANCEL) {
-                  postToFlutter({ action: 'cancel' });
+                  statusEl.textContent = 'Cancelled. Returning to Qarib...';
+                  returnToApp('cancel', config.target, []);
                 }
-              });
+              })
+              .build();
 
-            const picker = builder.build();
             picker.setVisible(true);
             statusEl.textContent = '';
           } catch (err) {
             statusEl.textContent = String(err);
-            postToFlutter({ action: 'error', message: String(err) });
           }
         },
       });
-    };
+    }
+
+    window.addEventListener('load', function () {
+      const config = readHashParams();
+      if (window.location.hash && window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      launchPicker(config);
+    });
   </script>
 </body>
 </html>
