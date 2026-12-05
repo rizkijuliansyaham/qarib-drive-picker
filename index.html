@@ -116,11 +116,8 @@
             );
             view.setIncludeFolders(true);
             view.setSelectFolderEnabled(true);
-            view.setMode(
-              isMedia
-                ? google.picker.DocsViewMode.GRID
-                : google.picker.DocsViewMode.LIST
-            );
+            // Gunakan LIST agar tidak mengecil menjadi 5 kolom desktop di layar HP.
+            view.setMode(google.picker.DocsViewMode.LIST);
 
             const foldersView = new google.picker.DocsView(google.picker.ViewId.FOLDERS);
             foldersView.setIncludeFolders(true);
