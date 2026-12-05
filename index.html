@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Qarib · Google Drive Picker</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0F292E;
+      color: #E2E8F0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #status {
+      font-size: 14px;
+      opacity: 0.85;
+      text-align: center;
+      padding: 24px;
+    }
+  </style>
+  <script src="https://apis.google.com/js/api.js"></script>
+</head>
+<body>
+  <div id="status">Opening Google Drive Picker...</div>
+
+  <script>
+    function postToFlutter(payload) {
+      if (window.QaribPickerChannel && window.QaribPickerChannel.postMessage) {
+        window.QaribPickerChannel.postMessage(JSON.stringify(payload));
+      }
+    }
+
+    window.openQaribPicker = function (config) {
+      const statusEl = document.getElementById('status');
+      if (!window.gapi) {
+        statusEl.textContent = 'Failed to load Google Picker API.';
+        postToFlutter({ action: 'error', message: 'Google Picker API failed to load.' });
+        return;
+      }
+
+      gapi.load('picker', {
+        callback: function () {
+          try {
+            const view = new google.picker.DocsView(
+              config.mode === 'media'
+                ? google.picker.ViewId.DOCS_IMAGES_AND_VIDEOS
+                : google.picker.ViewId.DOCS
+            );
+            view.setIncludeFolders(true);
+            view.setSelectFolderEnabled(true);
+
+            const foldersView = new google.picker.DocsView(google.picker.ViewId.FOLDERS);
+            foldersView.setIncludeFolders(true);
+            foldersView.setSelectFolderEnabled(true);
+
+            const builder = new google.picker.PickerBuilder()
+              .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+              .setOAuthToken(config.token)
+              .setDeveloperKey(config.apiKey)
+              .setAppId(config.appId)
+              .addView(view)
+              .addView(foldersView)
+              .setOrigin(window.location.origin)
+              .setCallback(function (data) {
+                if (data.action === google.picker.Action.PICKED) {
+                  const docs = (data.docs || []).map(function (doc) {
+                    return {
+                      id: doc.id || '',
+                      name: doc.name || 'Untitled',
+                      mimeType: doc.mimeType || 'application/octet-stream',
+                    };
+                  });
+                  postToFlutter({ action: 'picked', docs: docs });
+                } else if (data.action === google.picker.Action.CANCEL) {
+                  postToFlutter({ action: 'cancel' });
+                }
+              });
+
+            const picker = builder.build();
+            picker.setVisible(true);
+            statusEl.textContent = '';
+          } catch (err) {
+            statusEl.textContent = String(err);
+            postToFlutter({ action: 'error', message: String(err) });
+          }
+        },
+      });
+    };
+  </script>
+</body>
+</html>
