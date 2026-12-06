@@ -184,27 +184,62 @@
         applyPickerZoom();
       });
     }
+    const STORAGE_KEY = 'qarib_picker_cfg';
+
     function readHashParams() {
       const hash = (window.location.hash || '').replace(/^#/, '');
-      const params = new URLSearchParams(hash);
-      return {
-        token: params.get('token') || '',
-        apiKey: params.get('apiKey') || '',
-        appId: params.get('appId') || '',
-        mode: params.get('mode') || 'all',
-        target: params.get('target') || 'gallery',
-      };
+      if (hash) {
+        const params = new URLSearchParams(hash);
+        const cfg = {
+          token: params.get('token') || '',
+          apiKey: params.get('apiKey') || '',
+          appId: params.get('appId') || '',
+          mode: params.get('mode') || 'all',
+          target: params.get('target') || 'gallery',
+        };
+        if (cfg.token && cfg.apiKey && cfg.appId) {
+          try {
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+          } catch (_) {}
+          return cfg;
+        }
+      }
+      try {
+        const saved = sessionStorage.getItem(STORAGE_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (_) {}
+      return { token: '', apiKey: '', appId: '', mode: 'all', target: 'gallery' };
+    }
+
+    function buildAppDeepLink(action, target, ids) {
+      const qs = new URLSearchParams();
+      qs.set('action', action);
+      if (target) qs.set('target', target);
+      if (ids && ids.length > 0) qs.set('ids', ids.join(','));
+      const query = qs.toString();
+
+      const isAndroid = /Android/i.test(navigator.userAgent || '');
+      if (isAndroid) {
+        return 'intent://picker?' + query + '#Intent;scheme=qarib;package=com.devq.qarib_family_drive;end';
+      }
+      return 'qarib://picker?' + query;
     }
 
     function returnToApp(action, target, ids) {
-      const url = new URL('qarib://picker');
-      url.searchParams.set('action', action);
-      if (target) url.searchParams.set('target', target);
-      if (ids && ids.length > 0) url.searchParams.set('ids', ids.join(','));
-      const deepLink = url.toString();
+      const deepLink = buildAppDeepLink(action, target, ids);
+
+      const controls = document.getElementById('zoomControls');
+      if (controls) controls.style.display = 'none';
+
+      try {
+        sessionStorage.removeItem(STORAGE_KEY);
+      } catch (_) {}
 
       const btn = document.getElementById('returnBtn');
       btn.href = deepLink;
+      btn.textContent = (action === 'picked' && ids && ids.length > 0)
+        ? 'Import ' + ids.length + ' item(s) to Qarib'
+        : 'Return to Qarib';
       btn.style.display = 'inline-block';
 
       window.location.href = deepLink;
